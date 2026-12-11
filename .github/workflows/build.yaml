@@ -5,6 +5,7 @@ permissions:
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
     paths-ignore:
       # Docs and repo-meta changes must not burn a registry push. Anything
       # that changes the binary (Go sources, go.mod/sum, Dockerfile,
@@ -56,6 +57,8 @@ jobs:
           tags: |
             type=sha,prefix=
             type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
 
       - name: build and push docker image
         uses: docker/build-push-action@v6
