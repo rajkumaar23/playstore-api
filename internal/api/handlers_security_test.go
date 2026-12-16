@@ -24,9 +24,12 @@ func init() { gin.SetMode(gin.TestMode) }
 type fakeCache struct {
 	mu    sync.Mutex
 	store map[string]string
+	ttls  map[string]time.Duration
 }
 
-func newFakeCache() *fakeCache { return &fakeCache{store: map[string]string{}} }
+func newFakeCache() *fakeCache {
+	return &fakeCache{store: map[string]string{}, ttls: map[string]time.Duration{}}
+}
 
 func (f *fakeCache) Get(_ context.Context, key string) (string, error) {
 	f.mu.Lock()
@@ -37,11 +40,19 @@ func (f *fakeCache) Get(_ context.Context, key string) (string, error) {
 	return "", fmt.Errorf("cache miss: %s", key)
 }
 
-func (f *fakeCache) Set(_ context.Context, key, value string, _ time.Duration) error {
+func (f *fakeCache) Set(_ context.Context, key, value string, ttl time.Duration) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.store[key] = value
+	f.ttls[key] = ttl
 	return nil
+}
+
+func (f *fakeCache) ttlFor(key string) (time.Duration, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ttl, ok := f.ttls[key]
+	return ttl, ok
 }
 
 func (f *fakeCache) Close() error { return nil }
@@ -314,5 +325,30 @@ func TestGetDataByKeyNonStringFields(t *testing.T) {
 	h.GetDataByKey(c)
 	if w.Code != http.StatusNotFound {
 		t.Errorf("unknown key: expected 404, got %d", w.Code)
+	}
+}
+
+// The negative-cache TTL is operator-tunable: a scanner that retries failed
+// keys must not re-buy an upstream fetch every minute by default.
+func TestFailureMarksNegativeCacheWithConfiguredTTL(t *testing.T) {
+	st := &stubOrigin{handler: func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}}
+	s := scraper.NewPlaystoreScraper().WithTransport(st)
+	fc := newFakeCache()
+	h := NewHandler(s, fc, &config.Config{
+		DefaultGeoLocation: "US", CacheTTL: time.Hour, NegativeCacheTTL: 10 * time.Minute,
+	})
+	w, c := newGET("/json?id=com.gone&gl=US")
+	h.GetAllData(c)
+	if w.Code == http.StatusOK {
+		t.Fatal("failing scrape reported success")
+	}
+	ttl, ok := fc.ttlFor(negativeCachePrefix + cacheKey("com.gone", "US"))
+	if !ok {
+		t.Fatal("negative-cache entry missing")
+	}
+	if ttl != 10*time.Minute {
+		t.Errorf("negative-cache TTL: got %s want 10m (configured)", ttl)
 	}
 }

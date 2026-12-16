@@ -29,9 +29,6 @@ const (
 	maxConcurrentScrapes = 8
 	// How long a caller waits for a scrape slot before being asked back.
 	upstreamWaitTimeout = 2 * time.Second
-	// Failed scrapes are remembered briefly so a persistently failing key
-	// does not re-buy a full upstream fetch on every request.
-	negativeCacheTTL = time.Minute
 	// Prefix for failure markers kept alongside cached successes.
 	negativeCachePrefix = "neg:"
 )
@@ -201,12 +198,14 @@ func (h *Handler) getData(c *gin.Context) (*models.PlaystoreData, int, error) {
 	return result.data, http.StatusOK, nil
 }
 
-// markFailed records a brief negative-cache entry so a persistently failing
-// key is not re-scraped on every request until the TTL expires.
+// markFailed records a negative-cache entry so a persistently failing key
+// is not re-scraped on every request until the TTL expires. The TTL is
+// operator-tunable (NegativeCacheTTL, default 15m): a scanner retrying dead
+// packages must not re-buy a full upstream fetch every minute.
 func (h *Handler) markFailed(cacheID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), cacheWriteTimeout)
 	defer cancel()
-	_ = h.Cache.Set(ctx, negativeCachePrefix+cacheID, "1", negativeCacheTTL)
+	_ = h.Cache.Set(ctx, negativeCachePrefix+cacheID, "1", h.Config.NegativeCacheTTL)
 }
 
 func (h *Handler) scrape(ctx context.Context, packageID, gl, cacheID string) (*models.PlaystoreData, int, error) {

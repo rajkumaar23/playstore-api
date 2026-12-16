@@ -675,7 +675,7 @@ footer{border-top:1px solid var(--hairline);padding:40px 0 56px}
     <div class="sec-head reveal">
       <span class="eyebrow">Reference</span>
       <h2>Two shapes. That's the whole API.</h2>
-      <p class="lede">No auth, no rate-limit headers to juggle. Just GET.</p>
+      <p class="lede">No auth, no signup — just GET. Fair-use limits keep it free for everyone.</p>
     </div>
     <div class="ep-stack">
       <div class="ep reveal">
@@ -704,6 +704,10 @@ footer{border-top:1px solid var(--hairline);padding:40px 0 56px}
     <div class="callout reveal">
       <svg viewBox="0 0 24 24" fill="none" stroke="#ffc555" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
       <p><b style="color:var(--ink)">A note on ratings.</b> Play Store ratings are region-specific, so <code>rating</code> and <code>noOfUsersRated</code> can come back as <code>0</code> for the default region. Pass <code>&gl=IN</code> (or any ISO country code) to get localised values. Package IDs accept <code>[A-Za-z0-9._-]</code>, max 200 characters.</p>
+    </div>
+    <div class="callout reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      <p><b style="color:var(--ink)">Fair use.</b> The public instance allows <code>12</code> requests/sec across all clients and <code>1</code> request/sec per IP (burst <code>5</code>). Over the limit you get <code>429</code> with a <code>Retry-After</code> header — back off and retry. Static assets (this page, icons) are not counted. Self-hosters can tune or disable the limits via environment variables.</p>
     </div>
   </div>
 </section>

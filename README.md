@@ -99,8 +99,19 @@ docker run -d -p 5003:5003 \
 | `METRICS_PORT` | `5004` | Prometheus `/metrics` |
 | `REDIS_ADDRESS` | — | `host:port` of your Redis |
 | `CACHE_TTL` | `24h` | how long responses are cached |
+| `NEGATIVE_CACHE_TTL` | `15m` | how long failed keys stay negative-cached |
 | `DEFAULT_GL` | `US` | fallback country code |
 | `GIN_MODE` | — | `release` in production |
+| `RATE_LIMIT_ENABLED` | `true` | `false` disables rate limiting |
+| `RATE_LIMIT_GLOBAL_RPS` | `12` | requests/sec across all clients |
+| `RATE_LIMIT_GLOBAL_BURST` | `20` | global burst allowance |
+| `RATE_LIMIT_IP_RPS` | `1` | requests/sec per client IP |
+| `RATE_LIMIT_IP_BURST` | `5` | per-IP burst allowance |
+
+**Rate limits:** the public instance enforces a global cap of 12 req/s and 1 req/s per IP
+(burst 5); over the limit you get `429` with a `Retry-After` header. Static assets (landing
+page, icons) are exempt. The caps protect the upstream scrape path — tune or disable them
+with the env vars above.
 
 ## Develop
 
