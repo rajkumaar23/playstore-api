@@ -60,6 +60,9 @@ type Handler struct {
 
 	// Caps concurrently running scrapes (see maxConcurrentScrapes).
 	scrapeSem chan struct{}
+
+	// Per-IP admission + the global uncached-request budget (ratelimit.go).
+	lim *rateLimiter
 }
 
 // scrapeResult carries the status code alongside the payload, since
@@ -70,7 +73,13 @@ type scrapeResult struct {
 }
 
 func NewHandler(s *scraper.PlaystoreScraper, c cache.Cache, cfg *config.Config) *Handler {
-	return &Handler{Scraper: s, Cache: c, Config: cfg, scrapeSem: make(chan struct{}, maxConcurrentScrapes)}
+	return &Handler{
+		Scraper:   s,
+		Cache:     c,
+		Config:    cfg,
+		scrapeSem: make(chan struct{}, maxConcurrentScrapes),
+		lim:       newRateLimiter(cfg),
+	}
 }
 
 //go:embed static/landing.html
@@ -186,6 +195,11 @@ func (h *Handler) getData(c *gin.Context) (*models.PlaystoreData, int, error) {
 	// against a cold cache, would otherwise fetch and parse the same page
 	// once per caller.
 	res, err, _ := h.scrapes.Do(cacheID, func() (interface{}, error) {
+		// Spend the global uncached-request budget inside the flight: the
+		// concurrent callers above share one scrape — and one unit of budget.
+		if !h.lim.acquireGlobal() {
+			return scrapeResult{code: http.StatusTooManyRequests}, errGlobalBudget
+		}
 		data, code, err := h.scrape(scrapeCtx, packageID, gl, cacheID)
 		return scrapeResult{data: data, code: code}, err
 	})

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"math"
 	"net/http"
 	"playstore-api/internal/config"
@@ -9,11 +10,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/time/rate"
 )
 
 const (
-	// Ceiling on tracked per-IP buckets. Bucket creation is bounded by the
-	// global limit and idle buckets are reclaimed, so this only caps memory
+	// Ceiling on tracked per-IP buckets. Bucket creation happens once per
+	// unseen client and idle buckets are reclaimed, so this only caps memory
 	// under adversarial X-Forwarded-For rotation.
 	maxIPBuckets = 8192
 	// A per-IP bucket untouched for this long is reclaimed by the sweeper.
@@ -31,98 +33,101 @@ var rateLimitExempt = map[string]bool{
 	"/og-cover.png":         true,
 }
 
-// tokenBucket is a classic token bucket with an injected clock so tests can
-// advance time deterministically.
-type tokenBucket struct {
-	rate   float64 // tokens per second
-	burst  float64
-	tokens float64
-	last   time.Time
+// errGlobalBudget is returned (with a 429 code) when the process-wide
+// uncached-request budget is exhausted.
+var errGlobalBudget = errors.New("global uncached-request budget exhausted; retry shortly")
+
+type ipEntry struct {
+	lim  *rate.Limiter
+	last time.Time
 }
 
-func newTokenBucket(rate, burst float64, now time.Time) *tokenBucket {
-	return &tokenBucket{rate: rate, burst: burst, tokens: burst, last: now}
-}
-
-// allow consumes one token if available. On denial it returns the delay
-// until the next token arrives (floored at one second) for Retry-After.
-func (b *tokenBucket) allow(now time.Time) (bool, time.Duration) {
-	if elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {
-		b.tokens = math.Min(b.burst, b.tokens+elapsed*b.rate)
-		b.last = now
-	}
-	if b.tokens >= 1 {
-		b.tokens--
-		return true, 0
-	}
-	wait := math.Ceil((1 - b.tokens) / b.rate)
-	if wait < 1 {
-		wait = 1
-	}
-	return false, time.Duration(wait) * time.Second
-}
-
-// rateLimiter pairs a process-wide bucket — the CPU and upstream-exposure
-// protection no client can shape — with per-IP buckets that keep one client
-// from consuming the whole budget.
+// rateLimiter pairs a process-wide budget for uncached work — the CPU and
+// upstream-exposure protection no client can shape — with per-IP buckets
+// that keep one client from consuming the whole admission.
+//
+// The global budget is spent only on cache misses (acquireGlobal, called
+// from the scrape path): cached responses cost microseconds and must not
+// deplete the budget that bounds live upstream fetches.
 type rateLimiter struct {
 	mu      sync.Mutex
-	global  *tokenBucket
-	ips     map[string]*tokenBucket
-	ipRate  float64
-	ipBurst float64
+	global  *rate.Limiter
+	ips     map[string]*ipEntry
+	ipRate  rate.Limit
+	ipBurst int
 	enabled bool
 }
 
 func newRateLimiter(cfg *config.Config) *rateLimiter {
 	return &rateLimiter{
-		global:  newTokenBucket(float64(cfg.RateLimitGlobalRPS), float64(cfg.RateLimitGlobalBurst), time.Now()),
-		ips:     map[string]*tokenBucket{},
-		ipRate:  float64(cfg.RateLimitIPRPS),
-		ipBurst: float64(cfg.RateLimitIPBurst),
+		global:  rate.NewLimiter(rate.Limit(cfg.RateLimitGlobalRPS), cfg.RateLimitGlobalBurst),
+		ips:     map[string]*ipEntry{},
+		ipRate:  rate.Limit(cfg.RateLimitIPRPS),
+		ipBurst: cfg.RateLimitIPBurst,
 		enabled: cfg.RateLimitEnabled,
 	}
 }
 
-func (r *rateLimiter) allow(ip string, now time.Time) (bool, time.Duration) {
+// acquireGlobal spends one unit of the process-wide uncached-request
+// budget. Callers on the cache-hit path never reach this.
+func (r *rateLimiter) acquireGlobal() bool {
+	if !r.enabled {
+		return true
+	}
+	return r.global.Allow()
+}
+
+// allowIP admits one request from ip against its per-IP bucket, returning
+// the retry delay (floored at one second) on denial.
+func (r *rateLimiter) allowIP(ip string, now time.Time) (bool, time.Duration) {
 	if !r.enabled {
 		return true, 0
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	ok, wait := r.global.allow(now)
-	if !ok {
-		return false, wait
-	}
-
-	b, ok := r.ips[ip]
+	e, ok := r.ips[ip]
 	if !ok {
 		if len(r.ips) >= maxIPBuckets {
-			for k, eb := range r.ips {
-				if now.Sub(eb.last) > ipBucketIdleTTL {
+			for k, old := range r.ips {
+				if now.Sub(old.last) > ipBucketIdleTTL {
 					delete(r.ips, k)
 				}
 			}
 		}
-		b = newTokenBucket(r.ipRate, r.ipBurst, now)
-		r.ips[ip] = b
+		e = &ipEntry{lim: rate.NewLimiter(r.ipRate, r.ipBurst), last: now}
+		r.ips[ip] = e
 	}
-	return b.allow(now)
+	e.last = now
+	if e.lim.Allow() {
+		return true, 0
+	}
+	return false, retryAfter(e.lim)
 }
 
-// RateLimitMiddleware sheds load before any scrape work happens. Client
-// identity comes from gin's ClientIP, which honours the proxy chain Caddy
-// establishes. A spoofed X-Forwarded-For can spread requests across
-// per-IP buckets but cannot bypass the global one.
-func RateLimitMiddleware(cfg *config.Config) gin.HandlerFunc {
-	rl := newRateLimiter(cfg)
+// retryAfter estimates the delay until the bucket's next token, floored at
+// one second.
+func retryAfter(l *rate.Limiter) time.Duration {
+	wait := (1 - l.Tokens()) / float64(l.Limit())
+	if wait < 1 {
+		wait = 1
+	}
+	return time.Duration(math.Ceil(wait)) * time.Second
+}
+
+// RateLimitMiddleware sheds per-IP load before any work happens. The global
+// uncached-request budget is spent deeper in the handler, on the cache-miss
+// path where the cost is actually incurred. Client identity comes from gin's
+// ClientIP, which honours the proxy chain Caddy establishes. A spoofed
+// X-Forwarded-For can spread requests across per-IP buckets but cannot
+// raise the global budget.
+func RateLimitMiddleware(rl *rateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !cfg.RateLimitEnabled || rateLimitExempt[c.FullPath()] {
+		if rateLimitExempt[c.FullPath()] {
 			c.Next()
 			return
 		}
-		ok, wait := rl.allow(c.ClientIP(), time.Now())
+		ok, wait := rl.allowIP(c.ClientIP(), time.Now())
 		if !ok {
 			c.Header("Retry-After", strconv.Itoa(int(wait.Seconds())))
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "rate limit exceeded, retry shortly"})

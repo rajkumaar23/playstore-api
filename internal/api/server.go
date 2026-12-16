@@ -16,7 +16,7 @@ func NewRouter(h *Handler) *gin.Engine {
 	router := gin.Default()
 	router.Use(cors.Default())
 	router.Use(GinMetricsMiddleware())
-	router.Use(RateLimitMiddleware(h.Config))
+	router.Use(RateLimitMiddleware(h.lim))
 
 	metricsRouter := gin.New()
 	metricsRouter.GET("/metrics", gin.WrapH(promhttp.Handler()))
