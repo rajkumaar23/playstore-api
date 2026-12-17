@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"playstore-api/internal/models"
 	"playstore-api/internal/scraper"
 	"regexp"
+	"text/template"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -63,6 +65,10 @@ type Handler struct {
 
 	// Per-IP admission + the global uncached-request budget (ratelimit.go).
 	lim *rateLimiter
+
+	// Rendered landing page — configured rate-limit values stamped in at
+	// startup (see renderLanding).
+	readme []byte
 }
 
 // scrapeResult carries the status code alongside the payload, since
@@ -73,20 +79,41 @@ type scrapeResult struct {
 }
 
 func NewHandler(s *scraper.PlaystoreScraper, c cache.Cache, cfg *config.Config) *Handler {
-	return &Handler{
+	h := &Handler{
 		Scraper:   s,
 		Cache:     c,
 		Config:    cfg,
 		scrapeSem: make(chan struct{}, maxConcurrentScrapes),
 		lim:       newRateLimiter(cfg),
 	}
+	h.readme = renderLanding(cfg)
+	return h
 }
 
 //go:embed static/landing.html
-var readme string
+var landingHTML string
+
+// renderLanding stamps the instance's configured rate-limit values into the
+// landing page once, at startup: the page is served by the same binary that
+// enforces the limits, so it states the real values rather than the code
+// defaults. A template failure degrades to the raw page rather than taking
+// the endpoint down.
+func renderLanding(cfg *config.Config) []byte {
+	tpl, err := template.New("landing").Parse(landingHTML)
+	if err != nil {
+		log.Printf("landing template parse failed, serving raw page: %v", err)
+		return []byte(landingHTML)
+	}
+	var buf bytes.Buffer
+	if err := tpl.Execute(&buf, cfg); err != nil {
+		log.Printf("landing template execute failed, serving raw page: %v", err)
+		return []byte(landingHTML)
+	}
+	return buf.Bytes()
+}
 
 func (h *Handler) GetREADME(c *gin.Context) {
-	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(readme))
+	c.Data(http.StatusOK, "text/html; charset=utf-8", h.readme)
 }
 
 //go:embed static/favicon.ico

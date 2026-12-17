@@ -707,7 +707,7 @@ footer{border-top:1px solid var(--hairline);padding:40px 0 56px}
     </div>
     <div class="callout reveal">
       <svg viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-      <p><b style="color:var(--ink)">Fair use.</b> Cached lookups are bounded to <code>1</code> request/sec per IP (burst <code>5</code>). Uncached lookups — the ones that fetch from Google Play live — also draw from a shared budget of <code>12</code>/sec across all clients. Over either limit: <code>429</code> (with <code>Retry-After</code>) — back off and retry. Static assets (this page, icons) are not counted. Self-hosters can tune or disable the limits via environment variables.</p>
+      {{if .RateLimitEnabled}}<p><b style="color:var(--ink)">Fair use.</b> Cached lookups are bounded to <code>{{.RateLimitIPRPS}}</code> request/sec per IP (burst <code>{{.RateLimitIPBurst}}</code>). Uncached lookups — the ones that fetch from Google Play live — also draw from a shared budget of <code>{{.RateLimitGlobalRPS}}</code>/sec across all clients. Over either limit: <code>429</code> (with <code>Retry-After</code>) — back off and retry. Static assets (this page, icons) are not counted. Self-hosters can tune or disable the limits via environment variables.</p>{{else}}<p><b style="color:var(--ink)">Fair use.</b> Rate limiting is disabled on this instance.</p>{{end}}
     </div>
   </div>
 </section>
