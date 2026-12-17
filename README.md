@@ -99,8 +99,20 @@ docker run -d -p 5003:5003 \
 | `METRICS_PORT` | `5004` | Prometheus `/metrics` |
 | `REDIS_ADDRESS` | — | `host:port` of your Redis |
 | `CACHE_TTL` | `24h` | how long responses are cached |
+| `NEGATIVE_CACHE_TTL` | `15m` | how long failed keys stay negative-cached |
 | `DEFAULT_GL` | `US` | fallback country code |
 | `GIN_MODE` | — | `release` in production |
+| `RATE_LIMIT_ENABLED` | `true` | `false` disables rate limiting |
+| `RATE_LIMIT_GLOBAL_RPS` | `12` | uncached requests/sec across all clients |
+| `RATE_LIMIT_GLOBAL_BURST` | `20` | global burst allowance |
+| `RATE_LIMIT_IP_RPS` | `1` | requests/sec per client IP |
+| `RATE_LIMIT_IP_BURST` | `5` | per-IP burst allowance |
+
+**Rate limits:** cached responses cost microseconds and are bounded per IP only (1 req/s,
+burst 5). Uncached requests — the ones that buy a live upstream scrape — additionally spend
+from a shared global budget of 12/sec across all clients. Over either limit you get `429`
+(the per-IP one carries `Retry-After`). Static assets (landing page, icons) are exempt.
+Tune or disable them with the env vars above.
 
 ## Develop
 
