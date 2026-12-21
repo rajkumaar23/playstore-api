@@ -199,3 +199,74 @@ func TestStatsGetMalformedCacheDoesNotLeakRawValue(t *testing.T) {
 		t.Error("GET leaked malformed cache content")
 	}
 }
+
+func statsBadgeGET(h *Handler, metric string) *httptest.ResponseRecorder {
+	w, c := newGET("/stats/badge/" + metric)
+	c.Params = gin.Params{{Key: "metric", Value: metric}}
+	h.GetStatsBadge(c)
+	return w
+}
+
+func TestStatsBadgeKnownMetrics(t *testing.T) {
+	h, fc := newStatsTestHandler(t, statsTokenHash("token"))
+	fc.store[statsCacheKey] = validStatsPayload()
+	cases := map[string]struct {
+		label   string
+		message string
+	}{
+		"requests24h":     {"requests / 24h", "702.1K"},
+		"requestsPerSec":  {"requests/sec avg", "7.7/s"},
+		"successRatePct":  {"2xx share", "94.8%"},
+		"cacheHitRatePct": {"cache hit", "46.3%"},
+		"p95LatencyMs":    {"p95 latency", "302ms"},
+		"upPct":           {"uptime", "99.99%"},
+	}
+	for metric, tc := range cases {
+		w := statsBadgeGET(h, metric)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: got %d, want 200", metric, w.Code)
+		}
+		if cc := w.Header().Get("Cache-Control"); cc != "public, max-age=30" {
+			t.Errorf("%s Cache-Control: got %q", metric, cc)
+		}
+		var got struct {
+			SchemaVersion int    `json:"schemaVersion"`
+			Label         string `json:"label"`
+			Message       string `json:"message"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Errorf("%s: not shields endpoint JSON: %v", metric, err)
+			continue
+		}
+		if got.SchemaVersion != 1 || got.Label != tc.label || got.Message != tc.message {
+			t.Errorf("%s: got %+v want label=%q message=%q", metric, got, tc.label, tc.message)
+		}
+	}
+}
+
+func TestStatsBadgeUnknownMetricIs404(t *testing.T) {
+	h, fc := newStatsTestHandler(t, statsTokenHash("token"))
+	fc.store[statsCacheKey] = validStatsPayload()
+	if w := statsBadgeGET(h, "not-a-metric"); w.Code != http.StatusNotFound {
+		t.Errorf("unknown metric: got %d, want 404", w.Code)
+	}
+}
+
+func TestStatsBadgeMissingSnapshotIs503(t *testing.T) {
+	h, _ := newStatsTestHandler(t, statsTokenHash("token"))
+	if w := statsBadgeGET(h, "requests24h"); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("missing snapshot badge: got %d, want 503", w.Code)
+	}
+}
+
+func TestStatsBadgeMalformedCacheDoesNotLeakRawValue(t *testing.T) {
+	h, fc := newStatsTestHandler(t, statsTokenHash("token"))
+	fc.store[statsCacheKey] = `{"secret":"internal-value"}`
+	w := statsBadgeGET(h, "requests24h")
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("malformed cache badge: got %d, want 503", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "internal-value") {
+		t.Error("badge GET leaked malformed cache content")
+	}
+}

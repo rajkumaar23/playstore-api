@@ -60,6 +60,7 @@ All **19 fields**, in one object, scraped on demand and cached. The [playground]
 | `GET` | `/json?id=<pkg>[&gl=CC]` | the full object above |
 | `GET` | `/<field>?id=<pkg>[&gl=CC]` | one field, [shields.io](https://shields.io) badge format |
 | `GET` | `/stats` | fixed public aggregates (24h requests, success rate, cache-hit rate, p95 latency, scrape uptime); `503` until populated |
+| `GET` | `/stats/badge/<metric>` | [shields.io endpoint](https://shields.io/badges/endpoint-badge) JSON for `requests24h`, `requestsPerSec`, `successRatePct`, `cacheHitRatePct`, `p95LatencyMs`, `upPct` |
 
 `POST /stats` is the small ingest endpoint used by a LAN-side publisher; it accepts a fixed
 JSON schema and requires `Authorization: Bearer <token>` matching `STATS_TOKEN_HASH`.
@@ -81,6 +82,22 @@ Any response field works as `<field>` — `version`, `downloads`, `downloadsExac
 ![Rating](https://img.shields.io/endpoint?color=orange&url=https://play.rajkumaar.co.in/rating?id=com.dd.doordash)
 
 These badges are being served by this very API as you read this. Add `&style=for-the-badge&color=…` for styling — see [shields.io](https://shields.io).
+
+### Live aggregate stats badges
+
+```markdown
+![Requests / 24h](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/requests24h)
+![2xx share](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/successRatePct)
+![Cache hit](https://img.shields.io/endpoint?style=flat&color=blue&url=https://play.rajkumaar.co.in/stats/badge/cacheHitRatePct)
+![Uptime](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/upPct)
+```
+
+![Requests / 24h](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/requests24h)
+![2xx share](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/successRatePct)
+![Cache hit](https://img.shields.io/endpoint?style=flat&color=blue&url=https://play.rajkumaar.co.in/stats/badge/cacheHitRatePct)
+![Uptime](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/upPct)
+
+These badges read only the fixed aggregate snapshot — no metric labels, package IDs or client fields.
 
 ## Self-host it
 
