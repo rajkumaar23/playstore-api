@@ -13,6 +13,7 @@ import (
 	"playstore-api/internal/models"
 	"playstore-api/internal/scraper"
 	"regexp"
+	"strings"
 	"text/template"
 	"time"
 
@@ -182,9 +183,9 @@ func (h *Handler) getData(c *gin.Context) (*models.PlaystoreData, int, error) {
 		return nil, http.StatusBadRequest, fmt.Errorf("'id' must be a non-empty package identifier ([A-Za-z0-9._-], max 200)")
 	}
 
-	gl := c.Query("gl")
+	gl := strings.ToUpper(c.Query("gl"))
 	if !geoLocationPattern.MatchString(gl) {
-		gl = h.Config.DefaultGeoLocation
+		gl = strings.ToUpper(h.Config.DefaultGeoLocation)
 	}
 
 	// Length-prefixed and namespaced so the (packageID, gl) -> key mapping is
@@ -192,7 +193,11 @@ func (h *Handler) getData(c *gin.Context) (*models.PlaystoreData, int, error) {
 	// (id="com.foo-bar", gl="US") collide on one key and can serve one
 	// selector's cached entry to the other.
 	cacheID := cacheKey(packageID, gl)
-	if _, err := h.Cache.Get(c.Request.Context(), negativeCachePrefix+cacheID); err == nil {
+	// This probe is internal bookkeeping, not a package-data lookup: use the
+	// raw read so its miss (or a negative-cache hit) never distorts the
+	// user-facing cache-hit-rate counters. A counted Get here added a phantom
+	// miss to every request, halving the reported hit rate.
+	if _, err := h.Cache.GetRaw(c.Request.Context(), negativeCachePrefix+cacheID); err == nil {
 		return nil, http.StatusBadGateway, fmt.Errorf("recent upstream failure for this package; retry shortly")
 	}
 	cachedData, err := h.Cache.Get(c.Request.Context(), cacheID)

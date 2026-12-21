@@ -140,7 +140,9 @@ go test ./...                  # unit + security regression suites
 
 - Unofficial — this reads public Play Store pages; be gentle, the cache does the rest.
 - `rating` / `noOfUsersRated` can be `0` for the default region; use `&gl=CC`.
+- Country codes are normalized to uppercase, so `&gl=us` and `&gl=US` share one cache entry.
 - New package IDs trigger a live scrape on first request; subsequent hits are cached.
+- `cacheHitRatePct` counts package-data cache lookups only: negative-cache probes bypass the hit/miss counters, so retries of failed packages do not distort the rate.
 
 ## License
 
