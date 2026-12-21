@@ -20,7 +20,10 @@ on:
       - "!.github/workflows/build.yaml"
 
 concurrency:
-  group: 'api'
+  # Per-ref groups: main and tag builds no longer cancel each other. The old
+  # shared 'api' group cancelled every main build when a tag push started,
+  # leaving the main-branch build badge stuck on failing/cancelled.
+  group: 'api-${{ github.ref }}'
   cancel-in-progress: true
 
 env:
