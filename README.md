@@ -59,6 +59,10 @@ All **19 fields**, in one object, scraped on demand and cached. The [playground]
 |---|---|---|
 | `GET` | `/json?id=<pkg>[&gl=CC]` | the full object above |
 | `GET` | `/<field>?id=<pkg>[&gl=CC]` | one field, [shields.io](https://shields.io) badge format |
+| `GET` | `/stats` | fixed public aggregates (24h requests, success rate, cache-hit rate, p95 latency, scrape uptime); `503` until populated |
+
+`POST /stats` is the small ingest endpoint used by a LAN-side publisher; it accepts a fixed
+JSON schema and requires `Authorization: Bearer <token>` matching `STATS_TOKEN_HASH`.
 
 `id` accepts `[A-Za-z0-9._-]{1,200}`. `gl` is an optional ISO country code — ratings are region-specific, so pass one (e.g. `&gl=IN`) when the default returns `0`.
 
@@ -107,12 +111,17 @@ docker run -d -p 5003:5003 \
 | `RATE_LIMIT_GLOBAL_BURST` | `20` | global burst allowance |
 | `RATE_LIMIT_IP_RPS` | `1` | requests/sec per client IP |
 | `RATE_LIMIT_IP_BURST` | `5` | per-IP burst allowance |
+| `STATS_TOKEN_HASH` | — | SHA-256 hex of the bearer token accepted by `POST /stats`; empty disables ingest |
 
 **Rate limits:** cached responses cost microseconds and are bounded per IP only (1 req/s,
 burst 5). Uncached requests — the ones that buy a live upstream scrape — additionally spend
 from a shared global budget of 12/sec across all clients. Over either limit you get `429`
 (the per-IP one carries `Retry-After`). Static assets (landing page, icons) are exempt.
 Tune or disable them with the env vars above.
+
+**Public stats snapshot:** stored in Redis under `playstore:stats:v1` with **no TTL**, so run
+Redis with `maxmemory-policy volatile-lru` (cache entries all carry TTLs) to keep the snapshot
+out of eviction candidates.
 
 ## Develop
 

@@ -66,6 +66,9 @@ type Handler struct {
 	// Per-IP admission + the global uncached-request budget (ratelimit.go).
 	lim *rateLimiter
 
+	// Public aggregate stats snapshot (GET/POST /stats).
+	stats *statsStore
+
 	// Rendered landing page — configured rate-limit values stamped in at
 	// startup (see renderLanding).
 	readme []byte
@@ -85,6 +88,7 @@ func NewHandler(s *scraper.PlaystoreScraper, c cache.Cache, cfg *config.Config) 
 		Config:    cfg,
 		scrapeSem: make(chan struct{}, maxConcurrentScrapes),
 		lim:       newRateLimiter(cfg),
+		stats:     newStatsStore(cfg),
 	}
 	h.readme = renderLanding(cfg)
 	return h

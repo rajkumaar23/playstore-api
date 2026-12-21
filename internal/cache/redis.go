@@ -66,6 +66,23 @@ func (r *RedisCache) Set(ctx context.Context, key, value string, ttl time.Durati
 	return r.client.Set(ctx, key, value, ttl).Err()
 }
 
+// GetRaw reads a key without touching the user-facing cache hit/miss gauges.
+func (r *RedisCache) GetRaw(ctx context.Context, key string) (string, error) {
+	res, err := r.client.Get(ctx, key).Result()
+	if err == redis.Nil {
+		return "", fmt.Errorf("cache miss: %s", key)
+	}
+	if err != nil {
+		return "", err
+	}
+	return res, nil
+}
+
+// SetRaw writes a key without touching the user-facing cache gauges.
+func (r *RedisCache) SetRaw(ctx context.Context, key, value string, ttl time.Duration) error {
+	return r.client.Set(ctx, key, value, ttl).Err()
+}
+
 func (r *RedisCache) Close() error {
 	close(r.stop)
 	return r.client.Close()
