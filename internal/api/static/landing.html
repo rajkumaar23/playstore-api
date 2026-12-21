@@ -189,9 +189,11 @@ nav.scrolled{border-bottom-color:var(--hairline);background:rgba(7,9,12,.82)}
 .chip:hover{color:var(--ink);border-color:var(--hairline-strong);background:var(--panel-2)}
 .hero-meta{display:flex;gap:22px;margin-top:38px;flex-wrap:wrap}
 .hero-meta .m{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-muted)}
-.hero-stat-n{font-family:var(--font-display);font-weight:700;color:var(--accent);font-size:14px}
-.hero-stat-sub{font-family:var(--font-mono);font-size:11px;color:#8b95a2;min-width:0}
-@media (max-width:700px){.hero-stat-sub{display:none}}
+.hero-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px;width:100%}
+@media (max-width:700px){.hero-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+.hs{background:rgba(255,255,255,.03);border:1px solid var(--hairline);border-radius:var(--radius-m);padding:10px 12px;min-width:0;max-width:100%}
+.hs .hs-v{font-family:var(--font-display);font-weight:700;font-size:15px;color:var(--ink);overflow-wrap:anywhere;line-height:1.2;min-width:0}
+.hs .hs-k{font-family:var(--font-mono);font-size:10.5px;color:#8b95a2;text-transform:uppercase;letter-spacing:.08em;margin-top:2px;min-width:0}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);flex:none}
 .dot.pulse{animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -527,11 +529,14 @@ footer{border-top:1px solid var(--hairline);padding:40px 0 56px}
       <div class="hero-meta reveal d3">
         <span class="m"><span class="dot pulse"></span>Live — scraped on demand from play.google.com</span>
         <span class="m">19 fields · <span style="font-family:var(--font-mono);color:var(--ink)">3 endpoints</span></span>
-        <span class="m" id="heroStats" style="display:none">
-          <span class="dot pulse"></span>
-          <span class="hero-stat-n" id="heroReqVal">—</span> requests / 24h
-          <span class="hero-stat-sub" id="heroSub">—</span>
-        </span>
+      </div>
+      <div class="hero-stats" id="heroStats" style="display:none">
+        <div class="hs"><div class="hs-v" id="hsReq">—</div><div class="hs-k">Requests · 24h</div></div>
+        <div class="hs"><div class="hs-v" id="hsRps">—</div><div class="hs-k">Requests/sec avg</div></div>
+        <div class="hs"><div class="hs-v" id="hsOk">—</div><div class="hs-k">2xx share</div></div>
+        <div class="hs"><div class="hs-v" id="hsCache">—</div><div class="hs-k">Cache hit</div></div>
+        <div class="hs"><div class="hs-v" id="hsP95">—</div><div class="hs-k">p95 latency · 24h</div></div>
+        <div class="hs"><div class="hs-v" id="hsUp">—</div><div class="hs-k">Scrape up · 24h</div></div>
       </div>
     </div>
     <div class="device reveal d2" aria-hidden="true">
@@ -813,11 +818,16 @@ async function api(id, gl){
     const s = await res.json();
     if(!s || !Number.isFinite(s.requests24h)) return;
     const compact = new Intl.NumberFormat("en-US", {notation:"compact", maximumFractionDigits:1});
-    $("#heroReqVal").textContent = compact.format(s.requests24h);
-    $("#heroSub").textContent = `${Number(s.successRatePct).toFixed(1)}% 2xx · p95 ${Number(s.p95LatencyMs).toFixed(0)} ms`;
-    el.title = `${s.requests24h.toLocaleString("en-US")} requests in the last 24h · ${Number(s.successRatePct).toFixed(1)}% 2xx · p95 ${Number(s.p95LatencyMs).toFixed(0)} ms · updated ${s.generatedAt}`;
-    el.style.display = "flex";
-  } catch{ /* leave the stats ribbon hidden */ }
+    const p95 = Number(s.p95LatencyMs);
+    $("#hsReq").textContent = compact.format(s.requests24h);
+    $("#hsRps").textContent = Number(s.requestsPerSec).toFixed(1);
+    $("#hsOk").textContent = Number(s.successRatePct).toFixed(1) + "%";
+    $("#hsCache").textContent = Number(s.cacheHitRatePct).toFixed(1) + "%";
+    $("#hsP95").textContent = p95 >= 1000 ? (p95 / 1000).toFixed(2) + " s" : p95.toFixed(0) + " ms";
+    $("#hsUp").textContent = Number(s.upPct).toFixed(2) + "%";
+    el.title = `${s.requests24h.toLocaleString("en-US")} requests in the last 24h · updated ${s.generatedAt}`;
+    el.style.display = "grid";
+  } catch{ /* leave stats hidden */ }
 })();
 
 const ERRORS = {

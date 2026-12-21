@@ -30,6 +30,7 @@ func NewRouter(h *Handler) *gin.Engine {
 	router.GET("/og-cover.png", h.GetOGCover)
 	router.GET("/stats", h.GetStats)
 	router.POST("/stats", h.PostStats)
+	router.GET("/stats/badge/:metric", h.GetStatsBadge)
 	router.GET("/json", h.GetAllData)
 	router.GET("/:key", h.GetDataByKey)
 

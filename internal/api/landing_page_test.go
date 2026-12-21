@@ -67,7 +67,12 @@ func TestLandingPageIncludesPublicStatsHook(t *testing.T) {
 	body := w.Body.String()
 	for _, want := range []string{
 		`id="heroStats"`,
-		`id="heroReqVal"`,
+		`id="hsReq"`,
+		`id="hsRps"`,
+		`id="hsOk"`,
+		`id="hsCache"`,
+		`id="hsP95"`,
+		`id="hsUp"`,
 		`BASE + "/stats"`,
 	} {
 		if !strings.Contains(body, want) {

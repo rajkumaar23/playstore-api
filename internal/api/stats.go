@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -124,6 +125,79 @@ func parseStatsSnapshot(raw string) (statsSnapshot, error) {
 		return statsSnapshot{}, err
 	}
 	return snap, nil
+}
+
+var statsBadgeLabels = map[string]string{
+	"requests24h":     "requests / 24h",
+	"requestsPerSec":  "requests/sec avg",
+	"successRatePct":  "2xx share",
+	"cacheHitRatePct": "cache hit",
+	"p95LatencyMs":    "p95 latency",
+	"upPct":           "uptime",
+}
+
+func compactCount(n int64) string {
+	v := float64(n)
+	switch {
+	case v >= 1e9:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", v/1e9), ".0") + "B"
+	case v >= 1e6:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", v/1e6), ".0") + "M"
+	case v >= 1e3:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", v/1e3), ".0") + "K"
+	default:
+		return fmt.Sprintf("%d", n)
+	}
+}
+
+func statsBadgeMessage(metric string, s statsSnapshot) string {
+	switch metric {
+	case "requests24h":
+		return compactCount(s.Requests24h)
+	case "requestsPerSec":
+		return fmt.Sprintf("%.1f/s", s.RequestsPerSec)
+	case "successRatePct":
+		return fmt.Sprintf("%.1f%%", s.SuccessRatePct)
+	case "cacheHitRatePct":
+		return fmt.Sprintf("%.1f%%", s.CacheHitRatePct)
+	case "p95LatencyMs":
+		if s.P95LatencyMs >= 1000 {
+			return fmt.Sprintf("%.2fs", s.P95LatencyMs/1000)
+		}
+		return fmt.Sprintf("%.0fms", s.P95LatencyMs)
+	case "upPct":
+		return fmt.Sprintf("%.2f%%", s.UpPct)
+	default:
+		return ""
+	}
+}
+
+func (h *Handler) GetStatsBadge(c *gin.Context) {
+	metric := c.Params.ByName("metric")
+	label, ok := statsBadgeLabels[metric]
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "unknown stats metric"})
+		return
+	}
+	raw, err := h.Cache.GetRaw(c.Request.Context(), statsCacheKey)
+	if err != nil {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "stats unavailable"})
+		return
+	}
+	snap, err := parseStatsSnapshot(raw)
+	if err != nil {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "stats unavailable"})
+		return
+	}
+	c.Header("Cache-Control", "public, max-age="+statsCacheMaxAge)
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.JSON(http.StatusOK, gin.H{
+		"schemaVersion": 1,
+		"label":         label,
+		"message":       statsBadgeMessage(metric, snap),
+	})
 }
 
 func (h *Handler) GetStats(c *gin.Context) {
