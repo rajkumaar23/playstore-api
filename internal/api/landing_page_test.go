@@ -54,3 +54,24 @@ func TestLandingPageStatesWhenRateLimitingDisabled(t *testing.T) {
 		t.Error("disabled instance: landing page still quotes the enabled limits")
 	}
 }
+
+// The stats ribbon is fed by the fixed aggregate snapshot only. The page must
+// fetch the local /stats endpoint and never embed Grafana/Prometheus details.
+func TestLandingPageIncludesPublicStatsHook(t *testing.T) {
+	h := NewHandler(scraper.NewPlaystoreScraper(), newFakeCache(), &config.Config{
+		DefaultGeoLocation: "US",
+		CacheTTL:           24 * time.Hour,
+	})
+	w, c := newGET("/")
+	h.GetREADME(c)
+	body := w.Body.String()
+	for _, want := range []string{
+		`id="heroStats"`,
+		`id="heroReqVal"`,
+		`BASE + "/stats"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("landing page missing stats hook %q", want)
+		}
+	}
+}

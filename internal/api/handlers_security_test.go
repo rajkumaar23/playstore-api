@@ -48,6 +48,23 @@ func (f *fakeCache) Set(_ context.Context, key, value string, ttl time.Duration)
 	return nil
 }
 
+func (f *fakeCache) GetRaw(_ context.Context, key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if v, ok := f.store[key]; ok {
+		return v, nil
+	}
+	return "", fmt.Errorf("cache miss: %s", key)
+}
+
+func (f *fakeCache) SetRaw(_ context.Context, key, value string, ttl time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.store[key] = value
+	f.ttls[key] = ttl
+	return nil
+}
+
 func (f *fakeCache) ttlFor(key string) (time.Duration, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -189,6 +189,9 @@ nav.scrolled{border-bottom-color:var(--hairline);background:rgba(7,9,12,.82)}
 .chip:hover{color:var(--ink);border-color:var(--hairline-strong);background:var(--panel-2)}
 .hero-meta{display:flex;gap:22px;margin-top:38px;flex-wrap:wrap}
 .hero-meta .m{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-muted)}
+.hero-stat-n{font-family:var(--font-display);font-weight:700;color:var(--accent);font-size:14px}
+.hero-stat-sub{font-family:var(--font-mono);font-size:11px;color:#8b95a2;min-width:0}
+@media (max-width:700px){.hero-stat-sub{display:none}}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);flex:none}
 .dot.pulse{animation:pulse 2.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
@@ -523,7 +526,12 @@ footer{border-top:1px solid var(--hairline);padding:40px 0 56px}
       </div>
       <div class="hero-meta reveal d3">
         <span class="m"><span class="dot pulse"></span>Live — scraped on demand from play.google.com</span>
-        <span class="m">19 fields · <span style="font-family:var(--font-mono);color:var(--ink)">2 endpoints</span></span>
+        <span class="m">19 fields · <span style="font-family:var(--font-mono);color:var(--ink)">3 endpoints</span></span>
+        <span class="m" id="heroStats" style="display:none">
+          <span class="dot pulse"></span>
+          <span class="hero-stat-n" id="heroReqVal">—</span> requests / 24h
+          <span class="hero-stat-sub" id="heroSub">—</span>
+        </span>
       </div>
     </div>
     <div class="device reveal d2" aria-hidden="true">
@@ -794,6 +802,23 @@ async function api(id, gl){
   return { ok: res.ok, status: res.status, ms: Math.round(performance.now() - t0),
            bytes: new Blob([body]).size, url: url.toString(), json: (()=>{ try{ return JSON.parse(body); }catch{ return null; } })() };
 }
+
+/* =============== public aggregate stats =============== */
+(async () => {
+  const el = $("#heroStats");
+  if(!el) return;
+  try{
+    const res = await fetch(BASE + "/stats", {headers: {"Accept": "application/json"}});
+    if(!res.ok) return;
+    const s = await res.json();
+    if(!s || !Number.isFinite(s.requests24h)) return;
+    const compact = new Intl.NumberFormat("en-US", {notation:"compact", maximumFractionDigits:1});
+    $("#heroReqVal").textContent = compact.format(s.requests24h);
+    $("#heroSub").textContent = `${Number(s.successRatePct).toFixed(1)}% 2xx · p95 ${Number(s.p95LatencyMs).toFixed(0)} ms`;
+    el.title = `${s.requests24h.toLocaleString("en-US")} requests in the last 24h · ${Number(s.successRatePct).toFixed(1)}% 2xx · p95 ${Number(s.p95LatencyMs).toFixed(0)} ms · updated ${s.generatedAt}`;
+    el.style.display = "flex";
+  } catch{ /* leave the stats ribbon hidden */ }
+})();
 
 const ERRORS = {
   400: ["Invalid package ID", "IDs may only contain letters, digits, dots, dashes and underscores (max 200). e.g. com.dd.doordash"],

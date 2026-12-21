@@ -28,6 +28,8 @@ func NewRouter(h *Handler) *gin.Engine {
 	router.GET("/favicon.svg", h.GetFaviconSVG)
 	router.GET("/apple-touch-icon.png", h.GetAppleTouchIcon)
 	router.GET("/og-cover.png", h.GetOGCover)
+	router.GET("/stats", h.GetStats)
+	router.POST("/stats", h.PostStats)
 	router.GET("/json", h.GetAllData)
 	router.GET("/:key", h.GetDataByKey)
 

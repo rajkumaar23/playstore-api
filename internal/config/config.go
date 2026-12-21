@@ -32,6 +32,7 @@ type Config struct {
 	RateLimitGlobalBurst int
 	RateLimitIPRPS       int
 	RateLimitIPBurst     int
+	StatsTokenHash       string
 }
 
 // envDuration reads a Go duration string from the environment, falling back
@@ -110,5 +111,6 @@ func LoadEnv() *Config {
 		RateLimitGlobalBurst: envInt("RATE_LIMIT_GLOBAL_BURST", defaultRateLimitGlobalBurst),
 		RateLimitIPRPS:       envInt("RATE_LIMIT_IP_RPS", defaultRateLimitIPRPS),
 		RateLimitIPBurst:     envInt("RATE_LIMIT_IP_BURST", defaultRateLimitIPBurst),
+		StatsTokenHash:       os.Getenv("STATS_TOKEN_HASH"),
 	}
 }
