@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://play.rajkumaar.co.in/apple-touch-icon.png" alt="Play Store API" width="84" height="84" />
+<img src="internal/api/static/apple-touch-icon.png" alt="Play Store API" width="84" height="84" />
 
 # Play Store API
 
@@ -21,6 +21,10 @@ No key. No signup. Open source.
 ![2xx share](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/successRatePct)
 ![Cache hit](https://img.shields.io/endpoint?style=flat&color=blue&url=https://play.rajkumaar.co.in/stats/badge/cacheHitRatePct)
 ![Uptime](https://img.shields.io/endpoint?style=flat&color=success&url=https://play.rajkumaar.co.in/stats/badge/upPct)
+
+<a href="https://play.rajkumaar.co.in">
+  <img src="docs/assets/playstore-api-hero.png" alt="Play Store API playground showing a live DoorDash request, public stats, and the app response preview" width="1000" />
+</a>
 
 </div>
 
